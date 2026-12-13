@@ -1,8 +1,8 @@
 // 3D 카트 모델 + 운전자 그림(앞/뒤 두 장) + 불꽃·연기 효과
 import * as T from 'three';
+import { contactShadow } from './coachwork.js';
 import { Dizzy, starTex } from './fx.js';
-import { buildCar, cleanCar, placeSteer, BODIES } from './carbody.js';
-import { hasCar3D, loadCar3D } from './car3dview.js';
+import { buildCar, cleanCar, placeSteer } from './carbody.js';
 import { CHAR_EXTRA } from './extra.js';
 import { has3D, load3D } from './char3dview.js';
 let _star;
@@ -25,12 +25,12 @@ export function driverTextures(id) {
 
 export class KartView {
   constructor(char, scene, opts = {}) {
-    this.char = char;
+    this.char = char; this.ghost = !!opts.ghost;
     this.root = new T.Group();
     this.body = new T.Group(); // 흔들림·점프·스핀용
     this.root.add(this.body);
     // 차체(차종·색·마감·휠·데칼) — carbody.js
-    const car = buildCar(cleanCar(opts.car, 0), char);
+    const car = buildCar(cleanCar(opts.car, 0), char, opts.noDriver ? 2 : (opts.detail ?? 1));
     this.car = car;
     this.paint = car.paint;
     this.body.add(car.group);
@@ -38,7 +38,7 @@ export class KartView {
     this.wheel = car.steer || new T.Object3D();
 
     // 운전자 그림
-    const tex = driverTextures(char.id);
+    const tex = opts.noDriver ? { back: null } : driverTextures(char.id);
     this.tex = tex;
     this.driverMat = new T.MeshBasicMaterial({ map: tex.back, transparent: true, alphaTest: 0.35, side: T.DoubleSide, toneMapped: false });
     this.driver = new T.Mesh(driverGeo, this.driverMat);
@@ -59,21 +59,21 @@ uniform float fm;`)
     };
     this.fist = new T.Mesh(driverGeo, this.fistMat); this.fist.visible = true; this.fist.renderOrder = 2;
     this.body.add(this.fist);
-    // 운전자 그림자(평면 원)
-    const shadow = new T.Mesh(new T.CircleGeometry(1.35, 24).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.35, depthWrite: false }));
-    shadow.scale.set(0.85, 1, 1.3); shadow.position.y = 0.04; this.root.add(shadow); this.shadow = shadow;
-
+    this.shadow = contactShadow(car); this.root.add(this.shadow);
     // 부스터 불꽃
-    this.flames = [];
+    this.flames = []; this.jets = [];
     for (const ex of car.exhaust.slice(0, 2)) {
       const f = new T.Sprite(new T.SpriteMaterial({ map: flameTex(), color: 0xffffff, transparent: true, blending: T.AdditiveBlending, depthWrite: false }));
       f.position.copy(ex); f.scale.set(0.5, 0.5, 1); this.body.add(f); this.flames.push(f);
+      const jet = new T.Mesh(jetShape(), new T.MeshBasicMaterial({ map: jetMap(), transparent: true,
+        blending: T.AdditiveBlending, depthWrite: false, toneMapped: false }));
+      jet.position.copy(ex); jet.visible = false; this.body.add(jet); this.jets.push(jet);
     }
     // 드리프트 불꽃 (뒷바퀴 옆)
     this.sparks = [];
     for (const sx of [-1, 1]) {
       const sp = new T.Sprite(new T.SpriteMaterial({ map: sparkTex(), color: 0x4aa8ff, transparent: true, blending: T.AdditiveBlending, depthWrite: false }));
-      sp.position.set(sx * 0.85, 0.2, -1.15); sp.scale.set(0.9, 0.9, 1); sp.visible = false; this.body.add(sp); this.sparks.push(sp);
+      sp.position.set(sx * car.axles[1][0], 0.2, car.axles[1][1]); sp.scale.set(0.9, 0.9, 1); sp.visible = false; this.body.add(sp); this.sparks.push(sp);
     }
     // 무적(스타) 오라
     this.aura = new T.Mesh(new T.SphereGeometry(1.55, 20, 14), new T.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.13, blending: T.AdditiveBlending, depthWrite: false }));
@@ -91,36 +91,26 @@ uniform float fm;`)
     }
     this.dizzy = new Dizzy(this.root, _star || (_star = starTex()));
     // 3D 캐릭터가 있으면 받아서 2D 그림과 바꾼다(받는 동안은 2D 그림)
-    if (opts.noDriver) { this.driver.visible = false; this.fist.visible = false; this.noDriver = true; if (car.steer) car.steer.visible = false; if (car.steerCol) car.steerCol.visible = false; } // 차량 선택 화면: 차만
+    if (opts.noDriver) { this.driver.visible = false; this.fist.visible = false; this.noDriver = true; } // 차량 선택 화면: 차만
     else if (has3D(char.id)) load3D(char.id).then((d) => {
-      const m = new T.Mesh(d.geo, d.make()); m.castShadow = true; this.body.add(m); this.m3d = m; this.c3d = d;
+      if (this.disposed) return;
+      const m = new T.Mesh(d.geo, d.make());
+      if (this.ghost) { m.material.transparent = true; m.material.opacity = .42; m.material.depthWrite = false; }
+      m.castShadow = !this.ghost; this.body.add(m); this.m3d = m; this.c3d = d;
       this.driver.visible = false; this.fist.visible = false;
-      this.placeDriver();
-    }).catch(() => { });
-    // 3D 차가 있으면 받아서 바꾼다(받는 동안은 예전 차). 좌석 자리를 찾아 운전자·운전대를 옮긴다
-    const bodyId = BODIES[cleanCar(opts.car, 0).b].id;
-    if (hasCar3D(bodyId)) loadCar3D(bodyId).then((cd) => {
-      // 차의 크기는 차 자신의 좌표로 잰다(경기 중엔 카트가 이미 트랙 위에 있어 월드 좌표로 재면 엉뚱한 곳에 놓인다)
-      car.group.updateWorldMatrix(true, true);
-      const inv = new T.Matrix4().copy(car.group.matrixWorld).invert(), box = new T.Box3(), tmp = new T.Box3();
-      car.group.traverse(o => { if (o.isMesh && o.visible && o.geometry) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); tmp.copy(o.geometry.boundingBox).applyMatrix4(new T.Matrix4().multiplyMatrices(inv, o.matrixWorld)); box.union(tmp); } });
-      const L = box.max.z - box.min.z, s = (L * 1.28) / cd.size.z; // 운전자 상반신이 커서 차를 조금 키운다
-      const m = new T.Mesh(cd.geo, cd.make(car.paint.color)); m.scale.setScalar(s);
-      m.position.set(-(cd.min.x + cd.size.x / 2) * s, -cd.min.y * s, (box.min.z + box.max.z) / 2 - (cd.min.z + cd.size.z / 2) * s);
-      m.castShadow = true; m.receiveShadow = true;
-      for (const o of car.group.children) if (o !== car.steer && o !== car.steerCol) o.visible = false;
-      car.group.add(m); this.car3d = m;
-      this.carMat = m.material; // 바퀴 돌리기·앞바퀴 꺾기는 이 재질의 셰이더가 한다(car3dview.js)
-      car.driverY = cd.seat.y * s + m.position.y - 0.06; car.driverZ = cd.seat.z * s + m.position.z;
-      const back = cd.min.z * s + m.position.z, h = cd.size.y * s;
-      this.flames.forEach((f, i) => f.position.set((i ? 1 : -1) * cd.size.x * s * 0.18, h * 0.32, back + 0.05));
       this.placeDriver();
     }).catch(() => { });
     // 뒤에 달고 다니는 아이템(방패)
     this.heldSpr = new T.Sprite(new T.SpriteMaterial({ transparent: true, depthWrite: false }));
-    this.heldSpr.scale.set(1.1, 1.1, 1); this.heldSpr.position.set(0, 0.8, -2.1); this.heldSpr.visible = false; this.body.add(this.heldSpr); this.heldKind = null;
+    this.heldSpr.scale.set(1.1, 1.1, 1); this.heldSpr.position.set(0, 0.8, car.exhaust[0].z - .55); this.heldSpr.visible = false; this.body.add(this.heldSpr); this.heldKind = null;
+    // Each racer owns its materials. Keep shader hooks and share only the geometry.
+    if (this.ghost) this.root.traverse(o => {
+      if (!o.material) return;
+      o.material.transparent = true; o.material.opacity = .42;
+      o.material.depthWrite = false; o.castShadow = false;
+    });
     scene.add(this.root);
-    this.wheelA = 0; this.t = Math.random() * 10;
+    this.t = Math.random() * 10;
   }
 
   // 좌석(car.driverY/Z)에 운전자 그림·3D 캐릭터를 앉히고 운전대를 주먹에 맞춘다
@@ -163,14 +153,14 @@ uniform float fm;`)
     this.body.rotation.x = -(k.pitch || 0);
     const sq = k.squash || 0;
     this.body.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.3);
-    this.wheelA = (this.wheelA + k.spd * dt / 0.36) % (Math.PI * 2); // 오래 달려도 각도가 커져 셰이더 정밀도가 깨지지 않게
-    for (const w of this.wheels) w.rotation.x = this.wheelA;
+    for (const w of this.wheels) w.rotation.x = (w.rotation.x + k.spd * dt / w.userData.radius) % (Math.PI * 2);
+    this.paint.userData.brake.value = k.braking ? 1 : 0;
     for (const f of this.fronts) f.rotation.y = -k.steerVis * 0.45;
     this.wheel.rotation.z = k.steerVis * 0.9;
     // 3D 캐릭터 얼굴: 맞으면 어지러운 얼굴, 시상대에선 우승 얼굴
     if (this.m3d) this.m3d.material.userData.u.face.value = this.face === 'win' ? 2 : (k.spinT > 0 || (k.dizzyT || 0) > 0 || this.face === 'hit') ? 1 : 0;
-    if (this.carMat && this.carMat.userData.u) { const u = this.carMat.userData.u; u.wa.value = this.wheelA; u.ws.value = -k.steerVis * 0.45; u.wb.value = Math.min(0.55, Math.abs(k.spd * dt / 0.36) * 0.5); } // wb: 한 프레임에 도는 각의 절반 = 흐림 폭
-    this.shadow.material.opacity = 0.35 / (1 + k.hop * 0.8);
+    this.shadow.material.opacity = (this.ghost ? .34 : .87) / (1 + k.hop * .8);
+    this.shadow.rotation.set(this.body.rotation.x, this.body.rotation.y, 0, 'YXZ');
 
     // 운전자: 카메라가 보는 방향에 따라 8방향(앞·대각앞·옆·대각뒤·뒤, 오른쪽은 좌우 뒤집기)
     if (cam && !this.m3d && !this.noDriver) {
@@ -210,11 +200,18 @@ uniform float fm;`)
     const boosting = k.boostT > 0;
     for (const f of this.flames) {
       f.visible = boosting || k.spd > 3;
-      const s = boosting ? 1.1 + Math.random() * 0.5 : 0.28 + Math.random() * 0.08;
+      const s = boosting ? .84 + Math.random() * .19 : 0.28 + Math.random() * 0.08;
       f.scale.set(s * 0.7, s, 1);
       f.material.color.set(boosting ? 0xffffff : 0x66aaff);
-      f.material.opacity = boosting ? 1 : 0.6;
+      f.material.opacity = boosting ? .78 : .42;
     }
+    this.jets.forEach((jet, i) => {
+      jet.visible = boosting;
+      if (boosting) {
+        const pulse = 1 + Math.sin(this.t * 37 + i * 2.4) * .14;
+        jet.scale.set(pulse, pulse, pulse * (1.15 + Math.sin(this.t * 19 + i) * .25));
+      }
+    });
     const lvCol = [0, 0x4aa8ff, 0xff9a1a, 0xff4fd8][k.driftLv || 0];
     for (const sp of this.sparks) {
       sp.visible = !!k.drift && k.driftLv > 0;
@@ -249,10 +246,33 @@ uniform float fm;`)
       this.paint.emissive.setHSL((this.t * 1.5) % 1, 1, 0.35);
     } else this.paint.emissive.setHex(0);
   }
-  dispose(scene) { scene.remove(this.root); }
+  dispose(scene) {
+    this.disposed = true;
+    const materials = new Set();
+    this.root.traverse(o => {
+      if (o.material) materials.add(o.material);
+      if (o.isMesh && (o === this.aura || o === this.teamRing || this.drone?.getObjectById(o.id))) o.geometry.dispose();
+    });
+    for (const m of materials) m.dispose();
+    this.label?.material.map?.dispose();
+    scene.remove(this.root);
+  }
 }
 
-let _flame, _spark;
+let _flame, _spark, _jet, _jetMap;
+function jetShape() {
+  return _jet ||= new T.CylinderGeometry(.13, .006, 1, 12, 1, true).translate(0, -.5, 0).rotateX(Math.PI / 2);
+}
+function jetMap() {
+  if (_jetMap) return _jetMap;
+  const cv = document.createElement('canvas'); cv.width = 4; cv.height = 128;
+  const g = cv.getContext('2d'), fill = g.createLinearGradient(0, 0, 0, 128);
+  fill.addColorStop(0, '#fffce0'); fill.addColorStop(.27, '#ffd75aef');
+  fill.addColorStop(.64, '#ff6000aa'); fill.addColorStop(1, '#ff290000');
+  g.fillStyle = fill; g.fillRect(0, 0, 4, 128);
+  _jetMap = new T.CanvasTexture(cv); _jetMap.colorSpace = T.SRGBColorSpace;
+  return _jetMap;
+}
 function flameTex() {
   if (_flame) return _flame;
   const cv = document.createElement('canvas'); cv.width = cv.height = 64;

@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
-<link rel="stylesheet" href="/kart/style.css?v=19">
+<link rel="stylesheet" href="/kart/style.css?v=20">
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -69,11 +69,18 @@
 
 <!-- 차량 선택 -->
 <section id="scr-garage" class="scr">
-  <div class="gar-drag" id="garDrag" aria-label="끌어서 차를 돌려 봐요"></div>
-  <header class="bar"><button class="back" data-back>‹</button><h2>차량 선택</h2><span class="step">끌어서 돌려 보기</span></header>
+  <div class="gar-drag" id="garDrag" aria-label="끌어서 차량 돌려 보기"></div>
+  <header class="bar"><button class="back" aria-label="뒤로" data-back>‹</button><h2>차량 선택</h2></header>
+  <div class="gar-caption">
+    <small id="garCode"></small><b id="garName"></b>
+  </div>
+  <div class="gar-tools">
+    <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 15 5 18l3 3M5 18c13 3 22-7 11-10C5 5-3 12 5 15M12 4v8"/></svg>끌어서 돌려 보기</span>
+    <button type="button" id="garRear">후면</button><button type="button" id="garPlay" aria-label="자동 회전 정지"></button>
+  </div>
   <aside class="gar-panel">
-    <h4>어떤 차로 달릴까요?</h4><div class="opts" id="gBody"></div>
-    <button class="btn primary" id="bGarDone">완료</button>
+    <h4>차량 목록 <span id="garCount"></span></h4><div class="opts" id="gBody"></div>
+    <button class="btn primary" id="bGarDone">선택 완료 <span aria-hidden="true">→</span></button>
   </aside>
 </section>
 
@@ -200,6 +207,6 @@
 <div id="toast"></div>
 
 <script type="importmap">{"imports":{"three":"/fps/three.module.js"}}</script>
-<script type="module" src="/kart/main.js?v=33"></script>
+<script type="module" src="/kart/main.js?v=34"></script>
 </body>
 </html>
