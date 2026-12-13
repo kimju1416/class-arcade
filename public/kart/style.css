@@ -363,28 +363,85 @@ body.spec #teamBar { top: calc(52px + env(safe-area-inset-top)); }
 .pl.t0 { box-shadow: inset 0 -4px 0 #e0303e; } .pl.t1 { box-shadow: inset 0 -4px 0 #2a6bff; }
 
 /* ---- 카트 꾸미기 ---- */
-#scr-garage { flex-direction: column; background: transparent; }
-#scr-garage .bar { position: relative; z-index: 2; background: linear-gradient(180deg, rgba(8,11,20,.7), transparent); }
-.gar-drag { position: absolute; inset: 0; z-index: 1; touch-action: none; cursor: grab; }
-.gar-panel { position: absolute; z-index: 2; right: 0; top: 0; bottom: 0; width: min(400px, 44vw); overflow-y: auto; padding: calc(70px + env(safe-area-inset-top)) 22px calc(20px + env(safe-area-inset-bottom)); background: rgba(10,13,22,.86); border-left: 1px solid var(--line); backdrop-filter: blur(8px); display: flex; flex-direction: column; gap: 8px; }
-.gar-panel h4 { margin: 10px 0 2px; font-size: 13px; color: var(--sub); font-weight: 700; letter-spacing: .04em; }
-.gar-panel .opts { display: flex; flex-wrap: wrap; gap: 6px; }
-.gar-panel .opts button { border: 1px solid var(--line); background: rgba(255,255,255,.05); color: #fff; border-radius: var(--r1); padding: 9px 12px; font-weight: 700; font-size: 14px; }
-.gar-panel .opts button.on { background: var(--yel); color: #1a1405; border-color: transparent; }
-.gar-panel .opts button.car { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 14px 16px; text-align: left; }
-.gar-panel .opts button.car b { font-size: 17px; }
-.gar-panel .opts button.car small { font-size: 13px; font-weight: 500; opacity: .75; }
-.swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 7px; }
-.swatches button { aspect-ratio: 1; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); padding: 0; }
-.swatches button.on { border-color: #fff; box-shadow: 0 0 0 3px var(--yel); }
-.swatches button.me { background-image: linear-gradient(135deg, transparent 45%, rgba(255,255,255,.9) 46% 54%, transparent 55%); }
-.gnum { display: flex; align-items: center; gap: 10px; color: var(--sub); font-size: 14px; }
-.gnum input { width: 90px; }
-#bGarDone { margin-top: 14px; }
-@media (max-width: 760px) {
-  .gar-panel { top: auto; left: 0; width: auto; height: 52%; padding-top: 14px; border-left: 0; border-top: 1px solid var(--line); }
-  .gar-drag { bottom: 52%; }
-  .swatches { grid-template-columns: repeat(8, 1fr); gap: 5px; }
+#scr-garage {
+  --drawer: clamp(326px, 31vw, 490px); --gx: clamp(18px, 3.2vw, 64px);
+  background: transparent; flex-direction: column;
+}
+#scr-garage .bar { position: relative; z-index: 2; align-self: flex-start; padding: calc(22px + env(safe-area-inset-top)) var(--gx) 0; }
+#scr-garage .bar h2 { font: 800 18px/1 Pretendard, sans-serif; }
+.gar-drag { position: absolute; inset: 82px var(--drawer) 61px 0; z-index: 1; touch-action: none; cursor: grab; }
+.gar-drag:active { cursor: grabbing; }
+.gar-caption { position: absolute; left: var(--gx); top: max(85px, 13%); z-index: 2; pointer-events: none; }
+.gar-caption small { color: var(--yel); font: italic 900 14px/1 Arial, sans-serif; letter-spacing: .14em; white-space: pre; }
+.gar-caption small::before { content: ''; display: inline-block; width: 17px; height: 11px; transform: skewX(-25deg); margin-right: 9px; background: repeating-linear-gradient(to right, currentColor 0 4px, transparent 4px 6px); }
+.gar-caption b { display: block; margin-top: 9px; font: 400 clamp(32px, 5.5vh, 70px)/1.1 var(--disp); letter-spacing: -.025em; transform: skewX(-7deg); text-shadow: 0 3px 10px #06122655; }
+.gar-tools { position: absolute; bottom: calc(15px + env(safe-area-inset-bottom)); width: calc(100% - var(--drawer)); z-index: 2; display: flex; align-items: center; justify-content: center; gap: 9px; }
+.gar-tools span { background: #091326bd; padding: 7px 14px; border-radius: 20px; display: inline-flex; align-items: center; gap: 6px; color: #d7e1f4; font-size: 14px; font-weight: 600; margin-right: 7px; text-shadow: 0 1px 5px #0009; }
+.gar-tools svg { width: 22px; height: 22px; }
+.gar-tools button { background: #0b1225b5; border: 1px solid #ffffff42; color: white; font-size: 14px; font-weight: 700; border-radius: 20px; height: 37px; padding: 0 17px; }
+#garPlay { display: grid; place-items: center; padding: 0; width: 37px; }
+#garPlay::before { content: ''; width: 4px; height: 12px; border-inline: 3px solid; }
+#garPlay.stopped::before { width: 0; height: 0; border: 7px solid transparent; border-right: 0; border-left: 10px solid; margin-left: 3px; }
+.gar-panel { position: absolute; z-index: 3; inset: 0 0 0 auto; width: var(--drawer); display: flex; flex-direction: column; justify-content: center; padding: max(18px, 4vh) clamp(16px, 2vw, 32px); gap: clamp(12px, 3vh, 32px); border-left: 1px solid #adc9ff30; background: linear-gradient(155deg, #151e32fa, #080e1bfe 78%); box-shadow: -10px 0 44px #060b1b52; }
+.gar-panel h4 { margin: 0; display: flex; align-items: center; justify-content: space-between; font-size: 20px; font-weight: 800; }
+.gar-panel h4 span { color: #aab8d2; font: italic 800 14px/1 Arial, sans-serif; letter-spacing: 2px; }
+.gar-panel .opts { display: flex; flex-direction: column; gap: clamp(7px, 1.3vh, 17px); overflow-y: auto; scrollbar-width: thin; min-height: 0; }
+.gar-panel .car { position: relative; flex: 1 0 clamp(71px, 12.1vh, 119px); display: flex; align-items: center; gap: 3.5%; padding: 0 3.5% 0 2%; background: linear-gradient(104deg, #29364f, #192239 75%); border: 1px solid #ffffff1c; border-radius: 13px; color: white; text-align: left; transition: background .15s; }
+.gar-panel .car:hover { border-color: #91bcff; }
+.gar-panel .car:focus-visible { outline: 3px solid white; outline-offset: -4px; }
+.gar-panel .car.on { border-color: #ffda59; color: var(--yel); background: linear-gradient(113deg, #5f4c22, #2d2924 75%); box-shadow: inset 4px 0 var(--yel); }
+.gar-panel .car img { width: 42%; height: auto; max-height: 92%; object-fit: contain; }
+.gar-panel .car b { display: block; font-size: clamp(17px, 1.38vw, 23px); font-weight: 800; line-height: 1.2; }
+.gar-panel .car small { display: block; font-weight: 500; font-size: clamp(12px, .99vw, 15px); letter-spacing: -.02em; color: #bec9dd; margin-top: 6px; }
+.gar-panel .car.on small { color: #f0e7d3; }
+#bGarDone { flex-shrink: 0; font-size: 18px; font-weight: 850; padding: clamp(11px, 2.17vh, 21px); }
+#bGarDone span { margin-left: 5px; }
+@media (min-aspect-ratio: 11/10) and (max-height: 600px) {
+  #scr-garage { --drawer: clamp(230px, 34vw, 320px); --gx: max(14px, env(safe-area-inset-left)); }
+  #scr-garage .bar { padding-top: 10px; gap: 8px; }
+  #scr-garage .bar h2 { font-size: 15px; }
+  #scr-garage .back { width: 34px; height: 34px; }
+  .gar-drag { top: 42px; bottom: 40px; }
+  .gar-caption { top: 54px; }
+  .gar-caption small { font-size: 10px; }
+  .gar-caption b { font-size: 22px; margin-top: 3px; }
+  .gar-panel { padding: 10px max(10px, env(safe-area-inset-right)) max(9px, env(safe-area-inset-bottom)) 10px; gap: 8px; }
+  .gar-panel h4 { display: none; }
+  .gar-panel .opts { gap: 4px; }
+  .gar-panel .car { flex-basis: max(43px, 14.3vh); border-radius: 8px; }
+  .gar-panel .car b { font-size: 14px; }
+  .gar-panel .car small { margin-top: 3px; font-size: 10px; }
+  .gar-tools span { padding: 5px 12px; }
+  .gar-tools { bottom: max(7px, env(safe-area-inset-bottom)); }
+  .gar-tools span, .gar-tools button { font-size: 12px; }
+  .gar-tools button { height: 32px; }
+  #garPlay { width: 32px; }
+  #bGarDone { font-size: 15px; padding: 9px; }
+}
+@media (max-aspect-ratio: 11/10) {
+  #scr-garage { --drawer: min(48%, 540px); }
+  #scr-garage .bar { padding-top: calc(12px + env(safe-area-inset-top)); }
+  #scr-garage .bar h2 { font-size: 15px; }
+  .gar-drag { inset: calc(65px + env(safe-area-inset-top)) 0 calc(var(--drawer) + 46px) 0; }
+  .gar-caption { left: auto; right: 18px; top: calc(16px + env(safe-area-inset-top)); text-align: right; }
+  .gar-caption small { font-size: 10px; }
+  .gar-caption b { font-size: 23px; margin-top: 2px; }
+  .gar-tools { width: 100%; bottom: calc(var(--drawer) + 9px); }
+  .gar-tools span, .gar-tools button { font-size: 12px; }
+  .gar-tools button { height: 34px; }
+  #garPlay { width: 34px; }
+  .gar-panel { inset: auto 0 0; width: auto; height: var(--drawer); border-top: 1px solid #adc9ff30; border-left: none; padding: 12px 14px max(12px, env(safe-area-inset-bottom)); gap: 10px; }
+  .gar-panel h4 { display: none; }
+  .gar-panel .opts { gap: 5px; }
+  .gar-panel .car { border-radius: 9px; gap: 4%; padding: 0 3%; flex-basis: clamp(49px, 7vh, 78px); }
+  .gar-panel .car b { font-size: 16px; }
+  .gar-panel .car small { font-size: 12px; margin-top: 2px; }
+  .gar-panel .car img { width: 34%; }
+  #bGarDone { padding: 12px; font-size: 16px; }
+}
+@media (max-width: 600px) and (max-height: 420px) {
+  .gar-caption { display: none; }
+  .gar-tools span { display: none; }
 }
 
 /* ---- v2: 교실 대회·관전·시상식·기록 ---- */

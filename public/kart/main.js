@@ -133,18 +133,45 @@ let garage = null;
 // 차량은 차종만 고른다 — 색은 캐릭터 색, 휠·장식은 기본
 const onlyBody = (b) => ({ b: Number.isInteger(b) && b >= 0 && b < BODIES.length ? b : 0, c: -1, f: 0, w: 0, d: 0, n: 1 });
 function garageUI() {
-  const el = $('gBody'); el.innerHTML = '';
-  const DESC = ['작고 가벼운 기본 경주 카트', '날렵한 F1 경주차', '낮고 매끈한 오픈카', '큰 바퀴의 산악 버기', '1950년대 클래식 경주차'];
-  BODIES.forEach((o, i) => { const b = document.createElement('button'); b.innerHTML = `<b>${o.name}</b><small>${DESC[i]}</small>`; b.className = 'car' + (S.car.b === i ? ' on' : ''); b.onclick = () => setCar(i); el.appendChild(b); });
+  const el = $('gBody');
+  const desc = ['작고 가벼운 경주 카트', '날렵한 오픈 휠 경주차', '낮고 매끈한 오픈카', '큰 바퀴의 산악 버기', '1950년대 감성의 경주차'];
+  const names = ['SPRINT', 'FORMULA', 'ROADSTER', 'OFF-ROAD', 'CLASSIC'];
+  if (!el.childElementCount) BODIES.forEach((o, i) => {
+    const b = document.createElement('button');
+    b.innerHTML = `<img src="/kart/garage/${o.id}.webp" alt="" width="108" height="53"><span><b>${o.name}</b><small>${desc[i]}</small></span>`;
+    b.className = 'car'; b.onclick = () => setCar(i); el.appendChild(b);
+  });
+  const idx = S.car.b;
+  [...el.children].forEach((btn, i) => {
+    btn.classList.toggle('on', i === idx);
+    btn.setAttribute('aria-pressed', String(i === idx));
+  });
+  $('garName').textContent = BODIES[idx].name;
+  $('garCode').textContent = '0' + (idx + 1) + '   /   ' + names[idx];
+  $('garCount').textContent = (idx + 1) + ' / ' + BODIES.length;
+  garageControls();
 }
+function garageControls() {
+  $('garPlay').classList.toggle('stopped', !garage.spin);
+  $('garPlay').setAttribute('aria-label', garage.spin ? '자동 회전 정지' : '자동 회전 시작');
+  $('garRear').textContent = Math.cos(garage.yaw) > 0 ? '후면' : '정면';
+}
+$('garPlay').onclick = () => {
+  garage.spin = garage.spin ? 0 : .16; garage.hold = 0; garageControls();
+};
+$('garRear').onclick = () => {
+  garage.yaw = Math.cos(garage.yaw) > 0 ? -Math.PI : 0;
+  garage.spin = 0; garage.pitch = .235; garageControls();
+};
 function setCar(i) {
   S.car = onlyBody(i); store.set('car', S.car);
   audio.play('click', 0.5); garageUI(); garage.show(CHARS[S.char], S.car);
   if (net && net.id) net.send({ t: 'car', car: S.car });
 }
 function openGarage() {
-  if (!garage) { garage = new Garage(renderer); garage.bind($('garDrag')); }
+  if (!garage) { garage = new Garage(renderer); garage.bind($('garDrag')); garage.onTurn = garageControls; }
   garage.show(CHARS[S.char], S.car); garageUI(); show('garage');
+  $('gBody').children[S.car.b].scrollIntoView({ block: 'nearest' });
 }
 $('bGarage').onclick = () => { audio.play('click', 0.6); openGarage(); };
 $('bGarDone').onclick = () => { audio.play('select', 0.7); show('select'); };
@@ -414,6 +441,7 @@ async function startRace(opt) {
     myFinT: 0, doneAt: 0, rings: [], started: false, lastRank: 0, lapShown: 0, ended: false,
     ta: !!opt.ta, teams: !!opt.teams, raceId: opt.raceId, me: null, spec: false, specIdx: 0, rec: [], recT: 0, rsPress: null,
   };
+  const spectating = !opt.grid.some(p => p.id === opt.myId);
   opt.grid.forEach((g, slot) => {
     const row = Math.floor(slot / 2), side = slot % 2 ? 1 : -1;
     const s = -(9 + row * 7.5 + (slot % 2) * 2.5) / tr.seg;
@@ -423,7 +451,12 @@ async function startRace(opt) {
     k.mul = g.bot ? (g.skill || 0.95) : 1;
     const me = g.id === opt.myId;
     const r = { id: g.id, name: g.name, char: ch, bot: !!g.bot, skill: g.skill || 1, k, me, buf: [], gone: false, team: opt.teams ? g.team : undefined,
-      view: new KartView(ch, scene, { team: opt.teams ? g.team : undefined, label: me || (g.bot && !opt.online && !opt.teams) ? null : g.name, car: g.car ? onlyBody(g.car.b) : (g.bot ? randomCar() : null) }) };
+      view: new KartView(ch, scene, {
+        detail: me || spectating ? 1 : 0,
+        team: opt.teams ? g.team : undefined,
+        label: me || (g.bot && !opt.online && !opt.teams) ? null : g.name,
+        car: g.car ? onlyBody(g.car.b) : (g.bot ? randomCar() : null),
+      }) };
     if (def.theme === 'neon' || def.theme === 'kpop') r.view.driverMat.color.setScalar(0.72);
     r.local = me || (r.bot && opt.host);
     race.racers.push(r); race.byId[g.id] = r;
@@ -442,9 +475,7 @@ async function startRace(opt) {
     const best = bestOf(def.id);
     if (best && best.g && best.g.length > 10) {
       const gc = CHARS[best.c] || CHARS[0];
-      const gv = new KartView(gc, scene, { label: '내 최고 기록' });
-      gv.root.traverse(o => { if (o.isMesh || o.isSprite) { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0.42; o.material.depthWrite = false; o.castShadow = false; } });
-      gv.driverMat = gv.driver.material;
+      const gv = new KartView(gc, scene, { label: '내 최고 기록', car: onlyBody(best.b), ghost: true });
       race.ghost = { data: best.g, view: gv, k: makeKart('ghost', gc, tr, 0, 0) };
     }
   }
@@ -495,7 +526,8 @@ function disposeRace() {
   if (!race) return;
   if (race.driftLoop) race.driftLoop.stop();
   if (race.crowd) race.crowd.stop();
-  if (rearTarget) { rearTarget.dispose(); rearTarget = null; }
+  for (const r of race.racers) r.view.dispose(scene);
+  if (race.ghost) race.ghost.view.dispose(scene);
   scene.traverse(o => { if (o.geometry && o.geometry.dispose) o.geometry.dispose(); });
   race = null;
   audio.engine(0, false, false);
@@ -815,7 +847,8 @@ function fxKart(r, dt) {
   const dx = k.x - camera.position.x, dz = k.z - camera.position.z;
   if (dx * dx + dz * dz > 110 * 110) return;
   const yaw = k.h + k.yawVis, s = Math.sin(yaw), c = Math.cos(yaw);
-  const wheel = (side) => [k.x + (-c * 0.82 * side) + s * -0.9, k.y + 0.1, k.z + (s * 0.82 * side) + c * -0.9];
+  const [track, axle] = r.view.car.axles[1];
+  const wheel = side => [k.x - c * track * side + s * axle, k.y + .1, k.z + s * track * side + c * axle];
   r.fxT = (r.fxT || 0) + dt;
   const tick = r.fxT > 1 / 45; if (tick) r.fxT = 0;
   // 드리프트 불꽃 + 타이어 자국
@@ -830,9 +863,9 @@ function fxKart(r, dt) {
   const dc = DUST[race.def.theme];
   if (dc && k.off && Math.abs(k.spd) > 6 && tick) for (const sd of [-1, 1]) { const w = wheel(sd); F.dust.emit(w[0], w[1] + 0.2, w[2], (Math.random() - 0.5) * 1.5 - s * 1.5, 1 + Math.random() * 1.5, (Math.random() - 0.5) * 1.5 - c * 1.5, 0.8, 1.1, dc[0], dc[1], dc[2], 1, 2.2); }
   // 부스터 불길
-  if (k.boostT > 0 && tick) for (const sd of [-0.22, 0.22]) {
-    const ex = k.x + (-c * sd) - s * 1.6, ez = k.z + (s * sd) - c * 1.6;
-    F.add.emit(ex, k.y + 0.5, ez, -s * 6 + (Math.random() - 0.5), 0.6, -c * 6 + (Math.random() - 0.5), 0.22, 0.7, 1, 0.55 + Math.random() * 0.3, 0.15, 0, 1);
+  if (k.boostT > 0 && tick) for (const p of r.view.car.exhaust) {
+    const ex = k.x + c * p.x + s * p.z, ez = k.z - s * p.x + c * p.z;
+    F.add.emit(ex, k.y + p.y, ez, -s * 6 + (Math.random() - 0.5), 0.6, -c * 6 + (Math.random() - 0.5), 0.22, 0.7, 1, 0.55 + Math.random() * 0.3, 0.15, 0, 1);
   }
   // 슬립스트림 바람줄
   if ((k.draftT || 0) > 0.2 && tick) for (let i = 0; i < 2; i++) { const a = Math.random() * 6.28; F.add.emit(k.x + Math.cos(a) * 1.2 + s * 2, k.y + 0.8 + Math.sin(a) * 0.8, k.z + Math.sin(a) * 1.2 + c * 2, -s * 18, 0, -c * 18, 0.2, 0.18, 0.8, 0.9, 1, 0, 3); }
@@ -889,7 +922,7 @@ function finishRacer(r, now) {
   else { race.finOrder.push({ id: r.id, time }); k.finRank = race.finOrder.length; k.finTime = time; }
   if (r.me && !race.online) {
     const best = bestOf(race.def.id);
-    if (!best || time < best.t) { store.set('best_' + race.def.id, { t: Math.round(time), c: CHARS.indexOf(r.char), g: race.rec }); race.newRecord = true; race.prevBest = best && best.t; }
+    if (!best || time < best.t) { store.set('best_' + race.def.id, { t: Math.round(time), c: CHARS.indexOf(r.char), b: S.car.b, g: race.rec }); race.newRecord = true; race.prevBest = best && best.t; }
   }
   if (r.me) {
     race.myFinT = now;
@@ -1223,6 +1256,7 @@ function frame() {
     if (!running) inp = { steer: 0, gas: 0, brake: false, drift: false };
     else if (r.bot || k.finished || window.__kartAuto) inp = botInput(r, race, dt);
     else inp = myInput();
+    k.braking = !!inp.brake;
     for (let i = 0; i < steps; i++) stepKart(k, inp, race.tr, h, loc);
     // 점프대: 오르막에서는 카트를 들어 올리고, 끝에서 하늘로 튕긴다. 착지하면 부스터
     if (race.world.ramps.length && k.spinT <= 0) {
